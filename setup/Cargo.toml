@@ -2,6 +2,7 @@
 name = "gnirehtet-setup"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "Установщик Gnirehtet с тёмным интерфейсом"
 
 [dependencies]
