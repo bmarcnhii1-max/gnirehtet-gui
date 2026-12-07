@@ -43,3 +43,11 @@ Delete that file so two gnirehtet instances do not start. Autostart is now confi
 ## Phone requirements
 
 Once: connect the phone via USB, enable USB debugging, tap "Allow" on the phone and confirm the gnirehtet VPN request. The permissions are kept afterwards.
+
+## License
+
+This project is [MIT](LICENSE) licensed.
+
+The embedded relay in [vendor/relay-rust](vendor/relay-rust) comes from Genymobile's
+[gnirehtet](https://github.com/Genymobile/gnirehtet) and stays under Apache-2.0.
+The vendored [mio](vendor/mio-0.6.23) and [miow](vendor/miow-0.2.2) crates keep their own MIT/Apache-2.0 licenses.

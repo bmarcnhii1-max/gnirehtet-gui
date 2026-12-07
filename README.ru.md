@@ -26,7 +26,7 @@ GUI сам поднимает relay-сервер на порту 31416 внут�
 ```
 cargo build            # debug
 cargo build --release  # готовый exe: target\release\gnirehtet-gui.exe
-cargo test             # 30 юнит-тестов
+cargo test             # 32 юнит-теста
 ```
 
 Нужен только Rust (MSVC toolchain) на Windows. WebView2 и Node.js больше не нужны.
@@ -41,3 +41,10 @@ cargo test             # 30 юнит-тестов
 ## Требования к телефону
 
 Один раз: подключить телефон по USB, включить USB-отладку, нажать «Разрешить» на телефоне и подтвердить VPN-запрос gnirehtet. Дальше разрешения сохраняются.
+
+## Лицензия
+
+Проект распространяется под [MIT](LICENSE).
+
+Встроенный relay в [vendor/relay-rust](vendor/relay-rust) взят из [gnirehtet](https://github.com/Genymobile/gnirehtet) от Genymobile и остаётся под Apache-2.0.
+Вендоренные крейты [mio](vendor/mio-0.6.23) и [miow](vendor/miow-0.2.2) сохраняют свои лицензии MIT/Apache-2.0.
