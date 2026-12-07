@@ -43,12 +43,12 @@ pub fn find_gnirehtet(procs: &[ProcInfo]) -> Vec<ProcInfo> {
     procs.iter().filter(|p| is_gnirehtet_name(&p.name)).cloned().collect()
 }
 
-pub fn describe_conflict(owner: Option<&ProcInfo>, port: u16) -> Option<String> {
+pub fn describe_conflict(lang: crate::lang::Lang, owner: Option<&ProcInfo>, port: u16) -> Option<String> {
     owner.map(|p| {
         if is_gnirehtet_name(&p.name) {
-            format!("Порт {port} занят gnirehtet.exe (PID {})", p.pid)
+            lang.conflict_gnirehtet(port, p.pid)
         } else {
-            format!("Порт {port} занят программой {} (PID {})", p.name, p.pid)
+            lang.conflict_other(port, &p.name, p.pid)
         }
     })
 }
@@ -127,7 +127,7 @@ Active Connections\r
     #[test]
     fn describes_gnirehtet_conflict() {
         let owner = ProcInfo { pid: 3716, name: "gnirehtet.exe".into(), exe: None };
-        let text = describe_conflict(Some(&owner), 31416).unwrap();
+        let text = describe_conflict(crate::lang::Lang::Ru, Some(&owner), 31416).unwrap();
         assert!(text.contains("3716"));
         assert!(text.contains("gnirehtet"));
     }
@@ -135,13 +135,13 @@ Active Connections\r
     #[test]
     fn describes_foreign_conflict() {
         let owner = ProcInfo { pid: 42, name: "someapp.exe".into(), exe: None };
-        let text = describe_conflict(Some(&owner), 31416).unwrap();
+        let text = describe_conflict(crate::lang::Lang::En, Some(&owner), 31416).unwrap();
         assert!(text.contains("someapp.exe"));
         assert!(text.contains("42"));
     }
 
     #[test]
     fn no_owner_no_conflict() {
-        assert_eq!(describe_conflict(None, 31416), None);
+        assert_eq!(describe_conflict(crate::lang::Lang::En, None, 31416), None);
     }
 }

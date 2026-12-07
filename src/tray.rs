@@ -1,4 +1,5 @@
 use crate::autostart;
+use crate::lang::{strings, Lang};
 use crate::tunnel::{Core, Phase};
 use std::sync::Arc;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuItem};
@@ -50,14 +51,15 @@ pub fn tray_rgba(phase: Phase) -> (Vec<u8>, u32, u32) {
     (buf, SIZE, SIZE)
 }
 
-pub fn tray_labels(phase: Phase, device: Option<&str>) -> (String, String) {
-    let dev = device.unwrap_or("телефон");
+pub fn tray_labels(lang: Lang, phase: Phase, device: Option<&str>) -> (String, String) {
+    let t = strings(lang);
+    let dev = device.unwrap_or(t.phone);
     match phase {
-        Phase::Active => (format!("Туннель активен · {dev}"), "Выключить туннель".into()),
-        Phase::Off => ("Туннель выключен".into(), "Включить туннель".into()),
-        Phase::Starting => ("Подключение...".into(), "Выключить туннель".into()),
-        Phase::WaitingForDevice => ("Жду телефон...".into(), "Выключить туннель".into()),
-        Phase::Error => ("Ошибка".into(), "Включить туннель".into()),
+        Phase::Active => (lang.tray_active(dev), t.tray_turn_off.to_string()),
+        Phase::Off => (t.tray_off.to_string(), t.tray_turn_on.to_string()),
+        Phase::Starting => (t.tray_starting.to_string(), t.tray_turn_off.to_string()),
+        Phase::WaitingForDevice => (t.tray_waiting.to_string(), t.tray_turn_off.to_string()),
+        Phase::Error => (t.tray_error.to_string(), t.tray_turn_on.to_string()),
     }
 }
 
@@ -65,19 +67,25 @@ pub struct Tray {
     icon: TrayIcon,
     status: MenuItem,
     toggle: MenuItem,
+    restart: MenuItem,
+    open: MenuItem,
+    settings: MenuItem,
     autostart: CheckMenuItem,
+    quit: MenuItem,
     phase: Option<Phase>,
+    lang: Option<Lang>,
 }
 
 impl Tray {
-    pub fn new() -> Option<Tray> {
-        let status = MenuItem::with_id("status", "Туннель выключен", false, None);
-        let toggle = MenuItem::with_id(ID_TOGGLE, "Включить туннель", true, None);
-        let restart = MenuItem::with_id(ID_RESTART, "Перезапустить", true, None);
-        let open = MenuItem::with_id(ID_OPEN, "Открыть окно", true, None);
-        let settings = MenuItem::with_id(ID_SETTINGS, "Настройки", true, None);
-        let autostart_item = CheckMenuItem::with_id(ID_AUTOSTART, "Запуск при входе в Windows", true, autostart::enabled(), None);
-        let quit = MenuItem::with_id(ID_QUIT, "Выход", true, None);
+    pub fn new(lang: Lang) -> Option<Tray> {
+        let t = strings(lang);
+        let status = MenuItem::with_id("status", t.tray_off, false, None);
+        let toggle = MenuItem::with_id(ID_TOGGLE, t.tray_turn_on, true, None);
+        let restart = MenuItem::with_id(ID_RESTART, t.tray_restart, true, None);
+        let open = MenuItem::with_id(ID_OPEN, t.tray_open, true, None);
+        let settings = MenuItem::with_id(ID_SETTINGS, t.tray_settings, true, None);
+        let autostart_item = CheckMenuItem::with_id(ID_AUTOSTART, t.tray_autostart, true, autostart::enabled(), None);
+        let quit = MenuItem::with_id(ID_QUIT, t.tray_quit, true, None);
         let menu = Menu::new();
         let _ = menu.append_items(&[&status, &toggle, &restart, &open, &settings, &autostart_item, &quit]);
         let (rgba, w, h) = tray_rgba(Phase::Off);
@@ -89,20 +97,43 @@ impl Tray {
             .with_menu_on_left_click(false)
             .build()
             .ok()?;
-        Some(Tray { icon: tray, status, toggle, autostart: autostart_item, phase: None })
+        Some(Tray {
+            icon: tray,
+            status,
+            toggle,
+            restart,
+            open,
+            settings,
+            autostart: autostart_item,
+            quit,
+            phase: None,
+            lang: Some(lang),
+        })
     }
 
     pub fn sync(&mut self, core: &Arc<Core>) {
+        let lang = core.settings().language;
         let st = core.state();
         let autostart_on = autostart::enabled();
         if self.autostart.is_checked() != autostart_on {
             self.autostart.set_checked(autostart_on);
         }
-        if self.phase == Some(st.phase) {
+        let lang_changed = self.lang != Some(lang);
+        if !lang_changed && self.phase == Some(st.phase) {
             return;
         }
+        let t = strings(lang);
+        if lang_changed {
+            self.lang = Some(lang);
+            self.restart.set_text(t.tray_restart);
+            self.open.set_text(t.tray_open);
+            self.settings.set_text(t.tray_settings);
+            self.autostart.set_text(t.tray_autostart);
+            self.quit.set_text(t.tray_quit);
+            self.phase = None;
+        }
         self.phase = Some(st.phase);
-        let (status_text, toggle_text) = tray_labels(st.phase, st.device.as_deref());
+        let (status_text, toggle_text) = tray_labels(lang, st.phase, st.device.as_deref());
         self.status.set_text(status_text.clone());
         self.toggle.set_text(toggle_text);
         let _ = self.icon.set_tooltip(Some(format!("Gnirehtet · {status_text}")));
@@ -144,13 +175,17 @@ mod tests {
     }
 
     #[test]
-    fn labels_follow_phase_and_device() {
-        let (status, toggle) = tray_labels(Phase::Active, Some("Pixel 7"));
+    fn labels_follow_phase_device_and_language() {
+        let (status, toggle) = tray_labels(Lang::En, Phase::Active, Some("Pixel 7"));
         assert!(status.contains("Pixel 7"));
+        assert!(status.contains("active"));
+        assert_eq!(toggle, "Turn tunnel off");
+        let (status, toggle) = tray_labels(Lang::Ru, Phase::Active, Some("Pixel 7"));
+        assert!(status.contains("активен"));
         assert_eq!(toggle, "Выключить туннель");
-        let (_, toggle) = tray_labels(Phase::Off, None);
-        assert_eq!(toggle, "Включить туннель");
-        let (status, _) = tray_labels(Phase::WaitingForDevice, None);
+        let (_, toggle) = tray_labels(Lang::En, Phase::Off, None);
+        assert_eq!(toggle, "Turn tunnel on");
+        let (status, _) = tray_labels(Lang::Ru, Phase::WaitingForDevice, None);
         assert!(status.contains("телефон"));
     }
 }

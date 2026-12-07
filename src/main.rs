@@ -6,6 +6,7 @@ mod conflicts;
 mod devices;
 mod diag;
 mod kit;
+mod lang;
 mod settings;
 mod single_instance;
 mod tray;

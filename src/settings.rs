@@ -1,3 +1,4 @@
+use crate::lang::Lang;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -10,6 +11,7 @@ pub struct Settings {
     pub show_stats: bool,
     pub show_journal: bool,
     pub kit_dir: Option<String>,
+    pub language: Lang,
 }
 
 impl Default for Settings {
@@ -21,6 +23,7 @@ impl Default for Settings {
             show_stats: false,
             show_journal: true,
             kit_dir: None,
+            language: Lang::En,
         }
     }
 }
@@ -58,6 +61,7 @@ mod tests {
         assert!(s.auto_start_on_device);
         assert!(!s.restart_on_disconnect);
         assert_eq!(s.kit_dir, None);
+        assert_eq!(s.language, Lang::En);
     }
 
     #[test]
