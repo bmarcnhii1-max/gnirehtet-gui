@@ -304,13 +304,14 @@ impl Core {
         if let Some(pid) = conflicts::port_owner_pid(RELAY_PORT) {
             let info = proc_info(pid);
             let is_gnirehtet = !find_gnirehtet(std::slice::from_ref(&info)).is_empty();
-            let msg = describe_conflict(Some(&info), RELAY_PORT).unwrap_or_default();
+            let lang = self.settings().language;
+            let msg = describe_conflict(lang, Some(&info), RELAY_PORT).unwrap_or_default();
             self.state.lock().unwrap().conflict_pid = if is_gnirehtet { Some(pid) } else { None };
             self.apply_event(PhaseEvent::ExitError(msg.clone()));
             return Err(msg);
         }
         let Some(kit) = self.kit.clone() else {
-            let msg = "комплект gnirehtet не найден".to_string();
+            let msg = crate::lang::strings(self.settings().language).kit_not_found.to_string();
             self.apply_event(PhaseEvent::ExitError(msg.clone()));
             return Err(msg);
         };
@@ -341,14 +342,15 @@ impl Core {
         let serial = self.devices().into_iter().find(|d| d.state == DeviceState::Device).map(|d| d.serial);
         let core = self.clone();
         std::thread::spawn(move || {
-            core.push_log(entry("проверяю клиент gnirehtet на телефоне"));
+            let t = crate::lang::strings(core.settings().language);
+            core.push_log(entry(t.checking_client));
             let installed = adb_output(&adb, &install_check_args(serial.as_deref()))
                 .map(|o| o.contains("versionCode"))
                 .unwrap_or(false);
             if !installed {
-                core.push_log(entry("устанавливаю клиент gnirehtet на телефон"));
+                core.push_log(entry(t.installing_client));
                 if adb_output(&adb, &install_args(serial.as_deref(), &apk)).is_none() {
-                    core.push_log(entry("не удалось выполнить adb install"));
+                    core.push_log(entry(t.install_failed));
                 }
                 std::thread::sleep(Duration::from_millis(500));
             }
@@ -386,7 +388,7 @@ impl Core {
     pub fn stop_foreign(self: &Arc<Self>, pid: u32) -> Result<(), String> {
         let info = proc_info(pid);
         if find_gnirehtet(std::slice::from_ref(&info)).is_empty() {
-            return Err("этот процесс не gnirehtet, останавливать его нельзя".into());
+            return Err(crate::lang::strings(self.settings().language).not_gnirehtet.into());
         }
         conflicts::kill_pid(pid)?;
         let _ = wait_port_free(RELAY_PORT, Duration::from_secs(5));

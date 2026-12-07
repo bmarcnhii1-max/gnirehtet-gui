@@ -1,4 +1,5 @@
 use crate::autostart;
+use crate::lang::Lang;
 use crate::tray::{self, Tray};
 use crate::tunnel::{Core, Phase};
 use eframe::egui;
@@ -56,7 +57,7 @@ impl App {
         let core = Arc::new(Core::new(cc.egui_ctx.clone(), loaded, settings_path, kit));
         crate::tunnel::init_logging(&core);
         crate::tunnel::spawn_poller(core.clone());
-        let tray = Tray::new();
+        let tray = Tray::new(core.settings().language);
         Self { core, view: View::Main, journal_open: false, tray, quitting: false }
     }
 
@@ -120,13 +121,15 @@ impl App {
         let st = self.core.state();
         let settings = self.core.settings();
         let devices = self.core.devices();
+        let lang = settings.language;
+        let t = crate::lang::strings(lang);
         let color = phase_color(st.phase);
         let error_msg = if st.phase == Phase::Error { st.message.clone() } else { None };
 
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 dot(ui, color);
-                ui.label(RichText::new(phase_title(st.phase)).size(15.0).color(TEXT));
+                ui.label(RichText::new(phase_title(lang, st.phase)).size(15.0).color(TEXT));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some(start) = st.started_at {
                         let secs = now_secs().saturating_sub(start);
@@ -135,14 +138,14 @@ impl App {
                 });
             });
             ui.add_space(20.0);
-            route_line(ui, st.device.as_deref().unwrap_or("телефон"), color);
+            route_line(ui, st.device.as_deref().unwrap_or(t.phone), color, t.this_pc);
             ui.add_space(16.0);
             if let Some(msg) = error_msg {
                 ui.add(egui::Label::new(RichText::new(msg).size(13.0).color(SECONDARY)).wrap());
                 ui.add_space(12.0);
                 let (label, pid) = match st.conflict_pid {
-                    Some(pid) => ("Остановить его и запустить здесь", Some(pid)),
-                    None => ("Повторить", None),
+                    Some(pid) => (t.stop_foreign, Some(pid)),
+                    None => (t.retry, None),
                 };
                 if primary_button(ui, label).clicked() {
                     match pid {
@@ -157,8 +160,8 @@ impl App {
             } else {
                 ui.horizontal(|ui| {
                     let sub = match st.pid {
-                        Some(pid) => format!("relay в этом процессе, PID {pid}"),
-                        None => "gnirehtet не запущен".to_string(),
+                        Some(pid) => lang.relay_in_process(pid),
+                        None => t.not_running.to_string(),
                     };
                     ui.label(RichText::new(sub).size(13.0).color(SECONDARY));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -166,7 +169,7 @@ impl App {
                             st.phase,
                             Phase::Active | Phase::Starting | Phase::WaitingForDevice
                         );
-                        let label = if running { "Выключить" } else { "Включить" };
+                        let label = if running { t.turn_off } else { t.turn_on };
                         if primary_button(ui, label).clicked() {
                             if running {
                                 self.core.stop();
@@ -196,20 +199,13 @@ impl App {
                                 let name = d.model.clone().unwrap_or_else(|| d.serial.clone());
                                 let meta = match d.state {
                                     crate::devices::DeviceState::Device => format!("USB · {}", d.serial),
-                                    crate::devices::DeviceState::Unauthorized => {
-                                        "USB · разреши отладку на телефоне".to_string()
-                                    }
-                                    crate::devices::DeviceState::Offline => {
-                                        "USB · телефон offline, переподключи кабель".to_string()
-                                    }
+                                    crate::devices::DeviceState::Unauthorized => t.allow_debugging.to_string(),
+                                    crate::devices::DeviceState::Offline => t.phone_offline.to_string(),
                                     _ => format!("USB · {}", d.serial),
                                 };
                                 (name, meta)
                             }
-                            None => (
-                                "Телефон не подключён".to_string(),
-                                "Подключи телефон по USB и включи отладку".to_string(),
-                            ),
+                            None => (t.no_phone.to_string(), t.connect_hint.to_string()),
                         };
                         ui.label(RichText::new(name).size(14.0).color(TEXT));
                         ui.label(RichText::new(meta).monospace().size(12.0).color(MUTED));
@@ -226,31 +222,31 @@ impl App {
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        stat(ui, "Отдано на телефон", "—");
-                        stat(ui, "Принято с телефона", "—");
-                        stat(ui, "Скорость сейчас", "—");
+                        stat(ui, t.stats_sent, "—");
+                        stat(ui, t.stats_received, "—");
+                        stat(ui, t.stats_speed, "—");
                     });
                 });
         }
 
         ui.add_space(24.0);
-        if wide_button(ui, "Настройки", Some("Автозапуск, окно и туннель, статистика"), Icon::Sliders).clicked() {
+        if wide_button(ui, t.settings, Some(t.settings_sub), Icon::Sliders).clicked() {
             self.view = View::Settings;
         }
 
         if settings.show_journal {
             ui.add_space(24.0);
-            let sub = if self.journal_open { "Развёрнут" } else { "Свёрнут — нажми, чтобы показать" };
-            if wide_button(ui, "Журнал", Some(sub), Icon::List).clicked() {
+            let sub = if self.journal_open { t.journal_expanded } else { t.journal_folded };
+            if wide_button(ui, t.journal, Some(sub), Icon::List).clicked() {
                 self.journal_open = !self.journal_open;
             }
             if self.journal_open {
                 ui.add_space(8.0);
                 let entries = self.core.journal();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Журнал").size(13.0).color(SECONDARY));
+                    ui.label(RichText::new(t.journal).size(13.0).color(SECONDARY));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button("Очистить").clicked() {
+                        if ui.small_button(t.clear).clicked() {
                             self.core.journal.lock().unwrap().clear();
                         }
                     });
@@ -289,17 +285,17 @@ impl App {
 
         ui.add_space(24.0);
         ui.horizontal(|ui| {
-            if plain_button(ui, "Перезапустить", Icon::Refresh).clicked() {
+            if plain_button(ui, t.restart, Icon::Refresh).clicked() {
                 let _ = self.core.restart();
             }
-            if plain_button(ui, "Папка", Icon::Folder).clicked() {
+            if plain_button(ui, t.folder, Icon::Folder).clicked() {
                 if let Some(kit) = self.core.kit.clone() {
                     let _ = std::process::Command::new("explorer").arg(kit).spawn();
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
-                    .add(egui::Button::new(RichText::new("Выход").size(13.0).color(SECONDARY)).frame(false))
+                    .add(egui::Button::new(RichText::new(t.quit).size(13.0).color(SECONDARY)).frame(false))
                     .clicked()
                 {
                     self.quit(ui.ctx());
@@ -309,30 +305,56 @@ impl App {
     }
 
     fn settings_view(&mut self, ui: &mut egui::Ui) {
+        let mut s = self.core.settings();
+        let lang = s.language;
+        let t = crate::lang::strings(lang);
         ui.horizontal(|ui| {
-            if ui.add(egui::Button::new(RichText::new("Назад").size(13.0).color(SECONDARY)).frame(false)).clicked() {
+            if ui
+                .add(egui::Button::new(RichText::new(t.back).size(13.0).color(SECONDARY)).frame(false))
+                .clicked()
+            {
                 self.view = View::Main;
             }
-            ui.label(RichText::new("Настройки").size(18.0).color(TEXT));
+            ui.label(RichText::new(t.settings).size(18.0).color(TEXT));
         });
         ui.add_space(24.0);
 
         let mut autostart_on = autostart::enabled();
-        let mut s = self.core.settings();
         let mut changed = false;
 
-        group_title(ui, "Автозапуск");
-        if setting_row(ui, "Запускать при входе в Windows", Some("сразу в трее, без окна"), false, &mut autostart_on) {
-            autostart::set_enabled(autostart_on);
-        }
-        changed |= setting_row(ui, "Поднимать туннель при подключении телефона", None, true, &mut s.auto_start_on_device);
+        group_title(ui, t.language);
+        ui.horizontal(|ui| {
+            for option in [Lang::En, Lang::Ru] {
+                let selected = s.language == option;
+                let resp = ui.add(
+                    egui::Button::new(RichText::new(option.label()).size(13.0).color(if selected {
+                        Color32::from_rgb(0x11, 0x14, 0x1c)
+                    } else {
+                        SECONDARY
+                    }))
+                    .fill(if selected { TEXT } else { RAISED })
+                    .corner_radius(CornerRadius::same(8)),
+                );
+                if resp.clicked() && !selected {
+                    s.language = option;
+                    changed = true;
+                }
+            }
+        });
 
         ui.add_space(24.0);
-        group_title(ui, "Окно и туннель");
-        changed |= setting_row(ui, "Сворачивать в трей при закрытии окна", None, false, &mut s.minimize_to_tray);
-        changed |= setting_row(ui, "Перезапускать при обрыве соединения", None, false, &mut s.restart_on_disconnect);
-        changed |= setting_row(ui, "Показывать статистику трафика", None, false, &mut s.show_stats);
-        changed |= setting_row(ui, "Показывать журнал", Some("по умолчанию свёрнут"), false, &mut s.show_journal);
+        group_title(ui, t.group_autostart);
+        if setting_row(ui, t.autostart_login, Some(t.autostart_hint), false, &mut autostart_on) {
+            autostart::set_enabled(autostart_on);
+        }
+        changed |= setting_row(ui, t.auto_start_device, None, true, &mut s.auto_start_on_device);
+
+        ui.add_space(24.0);
+        group_title(ui, t.group_window);
+        changed |= setting_row(ui, t.minimize_tray, None, false, &mut s.minimize_to_tray);
+        changed |= setting_row(ui, t.restart_disconnect, None, false, &mut s.restart_on_disconnect);
+        changed |= setting_row(ui, t.show_stats, None, false, &mut s.show_stats);
+        changed |= setting_row(ui, t.show_journal, Some(t.journal_hint), false, &mut s.show_journal);
 
         if changed {
             *self.core.settings.lock().unwrap() = s;
@@ -340,7 +362,7 @@ impl App {
         }
 
         ui.add_space(24.0);
-        ui.label(RichText::new("Изменения применяются сразу").size(13.0).color(MUTED));
+        ui.label(RichText::new(t.applied_immediately).size(13.0).color(MUTED));
     }
 }
 
@@ -402,13 +424,14 @@ fn phase_color(phase: Phase) -> Color32 {
     }
 }
 
-fn phase_title(phase: Phase) -> &'static str {
+fn phase_title(lang: Lang, phase: Phase) -> &'static str {
+    let t = crate::lang::strings(lang);
     match phase {
-        Phase::Off => "Туннель выключен",
-        Phase::Starting => "Подключение",
-        Phase::Active => "Туннель активен",
-        Phase::WaitingForDevice => "Жду телефон",
-        Phase::Error => "Ошибка",
+        Phase::Off => t.status_off,
+        Phase::Starting => t.status_starting,
+        Phase::Active => t.status_active,
+        Phase::WaitingForDevice => t.status_waiting,
+        Phase::Error => t.status_error,
     }
 }
 
@@ -538,9 +561,9 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
     resp
 }
 
-fn route_line(ui: &mut egui::Ui, device: &str, color: Color32) {
+fn route_line(ui: &mut egui::Ui, device: &str, color: Color32, this_pc: &str) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Этот ПК").size(12.0).color(MUTED));
+        ui.label(RichText::new(this_pc).size(12.0).color(MUTED));
         let dev_width = ui
             .painter()
             .layout_no_wrap(device.to_string(), FontId::proportional(12.0), MUTED)
