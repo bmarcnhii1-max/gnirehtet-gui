@@ -204,6 +204,7 @@ pub struct Core {
     pub kit: Option<PathBuf>,
     pub relay_stop: Mutex<Option<Arc<AtomicBool>>>,
     pub relay_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+    pub relay_running: AtomicBool,
 }
 
 impl Core {
@@ -219,6 +220,7 @@ impl Core {
             kit,
             relay_stop: Mutex::new(None),
             relay_thread: Mutex::new(None),
+            relay_running: AtomicBool::new(false),
         }
     }
 
@@ -289,6 +291,11 @@ impl Core {
     }
 
     pub fn relay_alive(&self) -> bool {
+        // Флаг переживает stop(), который забирает handle потока:
+        // пока поток relay реально работает, не считаем порт чужим.
+        if self.relay_running.load(Ordering::SeqCst) {
+            return true;
+        }
         self.relay_thread
             .lock()
             .unwrap()
@@ -302,9 +309,16 @@ impl Core {
             return Ok(());
         }
         if let Some(pid) = conflicts::port_owner_pid(RELAY_PORT) {
+            let lang = self.settings().language;
+            if pid == std::process::id() {
+                // Порт держит наш же процесс, но relay-потока уже нет:
+                // это не конфликт с другой программой, а зависший сокет.
+                let msg = lang.relay_stuck(RELAY_PORT);
+                self.apply_event(PhaseEvent::ExitError(msg.clone()));
+                return Err(msg);
+            }
             let info = proc_info(pid);
             let is_gnirehtet = !find_gnirehtet(std::slice::from_ref(&info)).is_empty();
-            let lang = self.settings().language;
             let msg = describe_conflict(lang, Some(&info), RELAY_PORT).unwrap_or_default();
             self.state.lock().unwrap().conflict_pid = if is_gnirehtet { Some(pid) } else { None };
             self.apply_event(PhaseEvent::ExitError(msg.clone()));
@@ -321,6 +335,7 @@ impl Core {
         self.state.lock().unwrap().pid = Some(std::process::id());
         self.apply_event(PhaseEvent::SpawnOk);
         let core = self.clone();
+        self.relay_running.store(true, Ordering::SeqCst);
         let handle = std::thread::spawn(move || {
             diag::log("relay thread started");
             match relaylib::relay_with_stop(RELAY_PORT, stop) {
@@ -330,6 +345,7 @@ impl Core {
                     core.apply_event(PhaseEvent::ExitError(format!("relay: {e}")));
                 }
             }
+            core.relay_running.store(false, Ordering::SeqCst);
         });
         *self.relay_thread.lock().unwrap() = Some(handle);
         self.start_client(&kit);
@@ -479,9 +495,16 @@ pub fn spawn_poller(core: Arc<Core>) {
                     Some(dev.model.clone().unwrap_or_else(|| dev.serial.clone()));
             }
             let relay_alive = core.relay_alive();
-            let port_ours = relay_alive && conflicts::port_owner_pid(RELAY_PORT) == Some(std::process::id());
+            let owner = conflicts::port_owner_pid(RELAY_PORT);
+            let owner_is_self = owner == Some(std::process::id());
+            let port_ours = relay_alive && owner_is_self;
             let phase = core.state.lock().unwrap().phase;
-            let next = reconcile(phase, relay_alive, port_ours, connected.is_some());
+            let stopped_by_user = core.user_stopped.load(Ordering::SeqCst);
+            let next = if stopped_by_user {
+                phase
+            } else {
+                reconcile(phase, relay_alive, port_ours, connected.is_some())
+            };
             if next != phase {
                 core.state.lock().unwrap().phase = next;
                 diag::log(&format!("reconcile -> {next:?}"));
@@ -495,7 +518,7 @@ pub fn spawn_poller(core: Arc<Core>) {
                     let st = core.state.lock().unwrap();
                     (st.phase, st.conflict_pid.is_some())
                 };
-                if restart_on_disconnect && now_phase == Phase::Error && !conflict {
+                if restart_on_disconnect && now_phase == Phase::Error && !conflict && !owner_is_self {
                     diag::log("device reconnected, restarting tunnel");
                     let _ = core.restart();
                 }
@@ -503,7 +526,6 @@ pub fn spawn_poller(core: Arc<Core>) {
             last_connected = serial;
             let auto = core.settings.lock().unwrap().auto_start_on_device;
             let phase = core.state.lock().unwrap().phase;
-            let stopped_by_user = core.user_stopped.load(Ordering::SeqCst);
             if auto && phase == Phase::Off && connected.is_some() && !stopped_by_user {
                 if let Err(e) = core.start() {
                     diag::log(&format!("auto start failed: {e}"));

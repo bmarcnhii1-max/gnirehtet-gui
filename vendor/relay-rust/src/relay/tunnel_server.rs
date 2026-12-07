@@ -28,6 +28,27 @@ use super::selector::Selector;
 
 const TAG: &str = "TunnelServer";
 
+/// Не даём дочерним процессам (adb.exe) унаследовать слушающий сокет:
+/// иначе порт остаётся занятым даже после остановки relay-потока.
+#[cfg(windows)]
+fn make_non_inheritable(listener: &std::net::TcpListener) -> io::Result<()> {
+    use std::os::windows::io::AsRawSocket;
+    const HANDLE_FLAG_INHERIT: u32 = 0x1;
+    extern "system" {
+        fn SetHandleInformation(object: *mut core::ffi::c_void, mask: u32, flags: u32) -> i32;
+    }
+    let handle = listener.as_raw_socket() as *mut core::ffi::c_void;
+    if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn make_non_inheritable(_listener: &std::net::TcpListener) -> io::Result<()> {
+    Ok(())
+}
+
 pub struct TunnelServer {
     self_weak: Weak<RefCell<TunnelServer>>,
     clients: Vec<Rc<RefCell<Client>>>,
@@ -64,8 +85,9 @@ impl TunnelServer {
     fn start_socket(port: u16) -> io::Result<TcpListener> {
         let localhost = Ipv4Addr::new(127, 0, 0, 1).into();
         let addr = SocketAddr::new(localhost, port);
-        let server = TcpListener::bind(&addr)?;
-        Ok(server)
+        let server = std::net::TcpListener::bind(addr)?;
+        make_non_inheritable(&server)?;
+        TcpListener::from_std(server)
     }
 
     fn on_ready(&mut self, selector: &mut Selector, _: Event) {
