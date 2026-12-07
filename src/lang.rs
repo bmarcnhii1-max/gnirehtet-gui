@@ -37,6 +37,13 @@ impl Lang {
         }
     }
 
+    pub fn relay_stuck(self, port: u16) -> String {
+        match self {
+            Lang::En => format!("The relay is stuck on port {port}. Restart Gnirehtet."),
+            Lang::Ru => format!("Relay завис на порту {port}. Перезапустите Gnirehtet."),
+        }
+    }
+
     pub fn tray_active(self, device: &str) -> String {
         match self {
             Lang::En => format!("Tunnel active · {device}"),
@@ -257,6 +264,8 @@ mod tests {
     fn parameterized_messages_differ_by_language() {
         assert_ne!(Lang::En.conflict_gnirehtet(31416, 42), Lang::Ru.conflict_gnirehtet(31416, 42));
         assert!(Lang::En.conflict_gnirehtet(31416, 42).contains("42"));
+        assert_ne!(Lang::En.relay_stuck(31416), Lang::Ru.relay_stuck(31416));
+        assert!(Lang::En.relay_stuck(31416).contains("31416"));
         assert!(Lang::Ru.conflict_gnirehtet(31416, 42).contains("42"));
     }
 }
