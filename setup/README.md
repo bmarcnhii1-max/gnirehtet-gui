@@ -1,37 +1,36 @@
-# Установщик Gnirehtet
+# Gnirehtet installer
 
-Тёмный мастер установки в стиле приложения (egui), а не стандартные страницы NSIS.
+Dark install wizard in the app's own style (egui), not the standard NSIS pages.
 
-## Состав
+## Contents
 
-- `src/main.rs` — интерфейс и логика установки/удаления
-- `build.rs` — упаковывает payload (приложение, adb, DLL, apk) в gzip при сборке
-- `design.html` — макет дизайна (открывать в браузере)
-- `target/release/gnirehtet-setup.exe` — готовый установщик после сборки
+- `src/main.rs` - UI and install/uninstall logic
+- `build.rs` - packs the payload (app, adb, DLLs, apk) with gzip at build time
+- `target/release/gnirehtet-setup.exe` - the ready installer after a build
 
-## Сборка
+## Build
 
-Сначала собери само приложение, потом установщик:
+Build the app first, then the installer:
 
 ```
-cargo build --release                                # из корня проекта
+cargo build --release                                # from the project root
 cargo build --release --manifest-path setup/Cargo.toml
 ```
 
-Комплект gnirehtet ищется в `GNIREHTET_KIT_DIR`, затем в `../gnirehtet-rust-win64`,
-затем в `D:\gnirehtet-windows-kit\gnirehtet-rust-win64`.
+The gnirehtet kit is searched in `GNIREHTET_KIT_DIR`, then `../gnirehtet-rust-win64`,
+then `D:\gnirehtet-windows-kit\gnirehtet-rust-win64`.
 
-## Что делает
+## What it does
 
-- Ставит в `%LOCALAPPDATA%\Programs\Gnirehtet` без UAC
-- Кладёт `gnirehtet-gui.exe` и рядом `gnirehtet-rust-win64` с `adb.exe`, DLL и `gnirehtet.apk`
-- Ярлыки на рабочем столе и в меню Пуск (галочки)
-- Запись в «Удаление программ»; `uninstall.exe` — копия установщика в режиме `--uninstall`
-- Настройки пользователя в `%APPDATA%\local.gnirehtet.gui` при удалении остаются
+- Installs to `%LOCALAPPDATA%\Programs\Gnirehtet` without UAC
+- Puts `gnirehtet-gui.exe` there and `gnirehtet-rust-win64` next to it with `adb.exe`, DLLs and `gnirehtet.apk`
+- Desktop and Start menu shortcuts (checkboxes)
+- Adds an "Uninstall a program" entry; `uninstall.exe` is a copy of the installer in `--uninstall` mode
+- User settings in `%APPDATA%\local.gnirehtet.gui` are kept on uninstall
 
-## Проверка без кликов
+## Checking without clicking
 
 ```
-gnirehtet-setup.exe --silent              # тихая установка со значениями по умолчанию
-"%LOCALAPPDATA%\Programs\Gnirehtet\uninstall.exe" --uninstall --silent   # тихое удаление
+gnirehtet-setup.exe --silent              # silent install with defaults
+"%LOCALAPPDATA%\Programs\Gnirehtet\uninstall.exe" --uninstall --silent   # silent uninstall
 ```

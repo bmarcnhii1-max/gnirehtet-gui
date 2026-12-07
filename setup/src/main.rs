@@ -57,6 +57,7 @@ struct SetupApp {
     progress: Arc<Mutex<(f32, String)>>,
     result: Arc<Mutex<Option<Result<(), String>>>>,
     error: Option<String>,
+    lang: Lang,
 }
 
 impl SetupApp {
@@ -81,6 +82,7 @@ impl SetupApp {
             progress: Arc::new(Mutex::new((0.0, String::new()))),
             result: Arc::new(Mutex::new(None)),
             error: None,
+            lang: Lang::En,
         }
     }
 
@@ -94,8 +96,9 @@ impl SetupApp {
         let progress = self.progress.clone();
         let result = self.result.clone();
         let ctx = ctx.clone();
+        let lang = self.lang;
         std::thread::spawn(move || {
-            let res = do_install(&dir, desktop, start_menu, &|frac, msg| {
+            let res = do_install(&dir, desktop, start_menu, lang, &|frac, msg| {
                 *progress.lock().unwrap() = (frac, msg.to_string());
                 ctx.request_repaint();
             });
@@ -112,8 +115,9 @@ impl SetupApp {
         let progress = self.progress.clone();
         let result = self.result.clone();
         let ctx = ctx.clone();
+        let lang = self.lang;
         std::thread::spawn(move || {
-            let res = do_uninstall(&dir, &|frac, msg| {
+            let res = do_uninstall(&dir, lang, &|frac, msg| {
                 *progress.lock().unwrap() = (frac, msg.to_string());
                 ctx.request_repaint();
             });
@@ -130,7 +134,16 @@ impl eframe::App for SetupApp {
             .fill(BG)
             .inner_margin(Margin::same(32))
             .show(ui, |ui| {
-                brand(ui);
+                let old_lang = self.lang;
+                brand(ui, &mut self.lang);
+                if self.lang != old_lang {
+                    let title = if self.uninstall_mode {
+                        t(self.lang).uninstall_title
+                    } else {
+                        t(self.lang).setup_title
+                    };
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(title.to_string()));
+                }
                 ui.add_space(24.0);
                 match self.view {
                     View::Welcome => self.welcome(ui),
@@ -161,24 +174,26 @@ impl eframe::App for SetupApp {
 
 impl SetupApp {
     fn welcome(&mut self, ui: &mut egui::Ui) {
-        heading(ui, "Установка Gnirehtet");
-        lead(ui, "Интернет с ПК на телефон по USB.");
+        let tr = t(self.lang);
+        heading(ui, tr.setup_title);
+        lead(ui, tr.welcome_lead);
         ui.add_space(8.0);
-        ui.label(RichText::new("Всё уже внутри: adb, клиент для телефона и само приложение. Ничего доустанавливать не нужно.").size(13.0).color(SECONDARY));
+        ui.label(RichText::new(tr.welcome_body).size(13.0).color(SECONDARY));
         ui.add_space(24.0);
         error_line(ui, &self.error);
         actions(ui, |ui| {
-            if secondary(ui, "Отмена").clicked() {
+            if secondary(ui, tr.cancel).clicked() {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            if primary(ui, "Далее").clicked() {
+            if primary(ui, tr.next).clicked() {
                 self.view = View::Options;
             }
         });
     }
 
     fn options(&mut self, ui: &mut egui::Ui) {
-        heading(ui, "Куда установить");
+        let tr = t(self.lang);
+        heading(ui, tr.install_to);
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.add(
@@ -188,20 +203,20 @@ impl SetupApp {
             );
         });
         ui.add_space(16.0);
-        ui.label(RichText::new("Что установить").size(13.0).color(SECONDARY));
+        ui.label(RichText::new(tr.what_to_install).size(13.0).color(SECONDARY));
         ui.add_space(4.0);
-        ui.checkbox(&mut self.desktop, "Ярлык на рабочем столе");
-        ui.checkbox(&mut self.start_menu, "Ярлык в меню Пуск");
+        ui.checkbox(&mut self.desktop, tr.desktop_shortcut);
+        ui.checkbox(&mut self.start_menu, tr.startmenu_shortcut);
         ui.add_space(8.0);
-        ui.label(RichText::new("Приложение, adb и клиент для телефона устанавливаются всегда.").size(12.0).color(MUTED));
+        ui.label(RichText::new(tr.always_note).size(12.0).color(MUTED));
         ui.add_space(24.0);
         error_line(ui, &self.error);
         let dir_ok = !self.dir.trim().is_empty();
         actions(ui, |ui| {
-            if secondary(ui, "Назад").clicked() {
+            if secondary(ui, tr.back).clicked() {
                 self.view = View::Welcome;
             }
-            if primary_enabled(ui, "Установить", dir_ok).clicked() {
+            if primary_enabled(ui, tr.install, dir_ok).clicked() {
                 let ctx = ui.ctx().clone();
                 self.start_install(&ctx);
             }
@@ -209,7 +224,8 @@ impl SetupApp {
     }
 
     fn installing(&mut self, ui: &mut egui::Ui) {
-        heading(ui, "Установка...");
+        let tr = t(self.lang);
+        heading(ui, tr.installing);
         ui.add_space(8.0);
         let (frac, msg) = self.progress.lock().unwrap().clone();
         ui.add(egui::ProgressBar::new(frac).text(msg).desired_height(20.0));
@@ -217,16 +233,17 @@ impl SetupApp {
 
     fn finish(&mut self, ui: &mut egui::Ui) {
         done_mark(ui);
-        heading(ui, "Gnirehtet установлен");
+        let tr = t(self.lang);
+        heading(ui, tr.installed_title);
         ui.add_space(4.0);
-        ui.label(RichText::new("Всё в одной папке: приложение, adb и клиент для телефона. Телефон подключится по USB без дополнительных программ.").size(13.0).color(SECONDARY));
+        ui.label(RichText::new(tr.installed_summary).size(13.0).color(SECONDARY));
         ui.add_space(16.0);
-        ui.checkbox(&mut self.run_app, "Запустить Gnirehtet");
+        ui.checkbox(&mut self.run_app, tr.run_app);
         ui.add_space(8.0);
-        ui.label(RichText::new("Автозапуск при входе в Windows включается в настройках приложения.").size(12.0).color(MUTED));
+        ui.label(RichText::new(tr.autostart_note).size(12.0).color(MUTED));
         ui.add_space(24.0);
         actions(ui, |ui| {
-            if primary(ui, "Готово").clicked() {
+            if primary(ui, tr.done).clicked() {
                 if self.run_app {
                     let exe = PathBuf::from(&self.dir).join("gnirehtet-gui.exe");
                     let _ = Command::new(exe).spawn();
@@ -237,17 +254,18 @@ impl SetupApp {
     }
 
     fn uninstall_confirm(&mut self, ui: &mut egui::Ui) {
-        heading(ui, "Удалить Gnirehtet?");
-        lead(ui, "Будут удалены приложение, ярлыки и запись в списке установленных программ.");
+        let tr = t(self.lang);
+        heading(ui, tr.uninstall_question);
+        lead(ui, tr.uninstall_lead);
         ui.add_space(4.0);
-        ui.label(RichText::new("Настройки в %APPDATA%\\local.gnirehtet.gui останутся на месте.").size(12.0).color(MUTED));
+        ui.label(RichText::new(tr.uninstall_note).size(12.0).color(MUTED));
         ui.add_space(24.0);
         error_line(ui, &self.error);
         actions(ui, |ui| {
-            if secondary(ui, "Отмена").clicked() {
+            if secondary(ui, tr.cancel).clicked() {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            if primary(ui, "Удалить").clicked() {
+            if primary(ui, tr.uninstall_btn).clicked() {
                 let ctx = ui.ctx().clone();
                 self.start_uninstall(&ctx);
             }
@@ -255,7 +273,8 @@ impl SetupApp {
     }
 
     fn uninstalling(&mut self, ui: &mut egui::Ui) {
-        heading(ui, "Удаление...");
+        let tr = t(self.lang);
+        heading(ui, tr.uninstalling);
         ui.add_space(8.0);
         let (frac, msg) = self.progress.lock().unwrap().clone();
         ui.add(egui::ProgressBar::new(frac).text(msg).desired_height(20.0));
@@ -263,12 +282,13 @@ impl SetupApp {
 
     fn uninstalled(&mut self, ui: &mut egui::Ui) {
         done_mark(ui);
-        heading(ui, "Gnirehtet удалён");
+        let tr = t(self.lang);
+        heading(ui, tr.uninstalled_title);
         ui.add_space(4.0);
-        ui.label(RichText::new("Спасибо, что пользовались.").size(13.0).color(SECONDARY));
+        ui.label(RichText::new(tr.thanks).size(13.0).color(SECONDARY));
         ui.add_space(24.0);
         actions(ui, |ui| {
-            if primary(ui, "Закрыть").clicked() {
+            if primary(ui, tr.close).clicked() {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
@@ -282,13 +302,13 @@ fn main() -> eframe::Result {
     if silent {
         if uninstall {
             let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
-            let _ = do_uninstall(&dir, &|_, _| {});
+            let _ = do_uninstall(&dir, Lang::En, &|_, _| {});
         } else {
-            let _ = do_install(&default_install_dir(), false, false, &|_, _| {});
+            let _ = do_install(&default_install_dir(), false, false, Lang::En, &|_, _| {});
         }
         return Ok(());
     }
-    let title = if uninstall { "Удаление Gnirehtet" } else { "Установка Gnirehtet" };
+    let title = if uninstall { t(Lang::En).uninstall_title } else { t(Lang::En).setup_title };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([640.0, 460.0])
@@ -320,12 +340,13 @@ fn do_install(
     dir: &Path,
     desktop: bool,
     start_menu: bool,
+    lang: Lang,
     progress: &dyn Fn(f32, &str),
 ) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("не удалось создать {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| create_failed(lang, dir, &e.to_string()))?;
     let total = PAYLOAD.len() as f32;
     for (i, item) in PAYLOAD.iter().enumerate() {
-        progress(i as f32 / (total + 2.0), &format!("Распаковка: {}", item.name));
+        progress(i as f32 / (total + 2.0), &extract_text(lang, item.name));
         let dest_dir = if item.subdir.is_empty() {
             dir.to_path_buf()
         } else {
@@ -335,17 +356,20 @@ fn do_install(
         let mut out = Vec::new();
         GzDecoder::new(item.data)
             .read_to_end(&mut out)
-            .map_err(|e| format!("данные повреждены ({}): {e}", item.name))?;
+            .map_err(|e| match lang {
+                Lang::En => format!("corrupted payload ({}): {e}", item.name),
+                Lang::Ru => format!("данные повреждены ({}): {e}", item.name),
+            })?;
         std::fs::write(dest_dir.join(item.name), out).map_err(|e| e.to_string())?;
     }
-    progress((total) / (total + 2.0), "Регистрация");
+    progress((total) / (total + 2.0), t(lang).registering);
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     let uninstaller = dir.join("uninstall.exe");
     std::fs::copy(&me, &uninstaller).map_err(|e| e.to_string())?;
     write_reg(dir)?;
-    progress((total + 1.0) / (total + 2.0), "Ярлыки");
+    progress((total + 1.0) / (total + 2.0), t(lang).shortcuts);
     create_shortcuts(&dir.join("gnirehtet-gui.exe"), &uninstaller, desktop, start_menu)?;
-    progress(1.0, "Готово");
+    progress(1.0, t(lang).progress_done);
     Ok(())
 }
 
@@ -400,15 +424,15 @@ fn create_shortcuts(exe: &Path, uninstaller: &Path, desktop: bool, start_menu: b
 
 // ---------- удаление ----------
 
-fn do_uninstall(dir: &Path, progress: &dyn Fn(f32, &str)) -> Result<(), String> {
-    progress(0.1, "Удаление ярлыков");
+fn do_uninstall(dir: &Path, lang: Lang, progress: &dyn Fn(f32, &str)) -> Result<(), String> {
+    progress(0.1, t(lang).removing_shortcuts);
     let script = "$ws = New-Object -ComObject WScript.Shell\nRemove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Gnirehtet.lnk')\nRemove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Programs')) 'Gnirehtet')\n";
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
     hidden(&mut cmd);
     let _ = cmd.output();
 
-    progress(0.4, "Удаление файлов");
+    progress(0.4, t(lang).removing_files);
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {
             let path = entry.path();
@@ -423,10 +447,10 @@ fn do_uninstall(dir: &Path, progress: &dyn Fn(f32, &str)) -> Result<(), String> 
         }
     }
 
-    progress(0.8, "Очистка реестра");
+    progress(0.8, t(lang).cleaning_registry);
     let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(UNINST_KEY);
 
-    progress(1.0, "Готово");
+    progress(1.0, t(lang).progress_done);
     schedule_self_delete(dir);
     Ok(())
 }
@@ -460,7 +484,7 @@ del /f /q \"%~f0\"
 
 // ---------- UI-помощники ----------
 
-fn brand(ui: &mut egui::Ui) {
+fn brand(ui: &mut egui::Ui, lang: &mut Lang) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
         let y = rect.center().y;
@@ -470,6 +494,27 @@ fn brand(ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.label(RichText::new(APP_NAME).size(16.0).color(TEXT));
         ui.label(RichText::new(APP_VERSION).monospace().size(12.0).color(MUTED));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            for option in [Lang::Ru, Lang::En] {
+                let selected = *lang == option;
+                let label = match option {
+                    Lang::En => "English",
+                    Lang::Ru => "Русский",
+                };
+                let resp = ui.add(
+                    egui::Button::new(RichText::new(label).size(12.0).color(if selected {
+                        Color32::from_rgb(0x11, 0x14, 0x1c)
+                    } else {
+                        SECONDARY
+                    }))
+                    .fill(if selected { TEXT } else { RAISED })
+                    .corner_radius(CornerRadius::same(6)),
+                );
+                if resp.clicked() && !selected {
+                    *lang = option;
+                }
+            }
+        });
     });
 }
 
@@ -556,3 +601,140 @@ fn setup_fonts(ctx: &egui::Context) {
     }
     ctx.set_fonts(fonts);
 }
+
+// ---------- языки ----------
+
+#[derive(Clone, Copy, PartialEq)]
+enum Lang {
+    En,
+    Ru,
+}
+
+struct T {
+    setup_title: &'static str,
+    uninstall_title: &'static str,
+    welcome_lead: &'static str,
+    welcome_body: &'static str,
+    cancel: &'static str,
+    next: &'static str,
+    install_to: &'static str,
+    what_to_install: &'static str,
+    desktop_shortcut: &'static str,
+    startmenu_shortcut: &'static str,
+    always_note: &'static str,
+    back: &'static str,
+    install: &'static str,
+    installing: &'static str,
+    installed_title: &'static str,
+    installed_summary: &'static str,
+    run_app: &'static str,
+    autostart_note: &'static str,
+    done: &'static str,
+    uninstall_question: &'static str,
+    uninstall_lead: &'static str,
+    uninstall_note: &'static str,
+    uninstall_btn: &'static str,
+    uninstalling: &'static str,
+    uninstalled_title: &'static str,
+    thanks: &'static str,
+    close: &'static str,
+    registering: &'static str,
+    shortcuts: &'static str,
+    progress_done: &'static str,
+    removing_shortcuts: &'static str,
+    removing_files: &'static str,
+    cleaning_registry: &'static str,
+}
+
+fn t(lang: Lang) -> &'static T {
+    match lang {
+        Lang::En => &EN_T,
+        Lang::Ru => &RU_T,
+    }
+}
+
+fn extract_text(lang: Lang, name: &str) -> String {
+    match lang {
+        Lang::En => format!("Extracting: {name}"),
+        Lang::Ru => format!("Распаковка: {name}"),
+    }
+}
+
+fn create_failed(lang: Lang, path: &Path, err: &str) -> String {
+    match lang {
+        Lang::En => format!("cannot create {}: {err}", path.display()),
+        Lang::Ru => format!("не удалось создать {}: {err}", path.display()),
+    }
+}
+
+static EN_T: T = T {
+    setup_title: "Install Gnirehtet",
+    uninstall_title: "Uninstall Gnirehtet",
+    welcome_lead: "USB internet from your PC to your phone.",
+    welcome_body: "Everything is inside: adb, the phone client and the app itself. Nothing else to install.",
+    cancel: "Cancel",
+    next: "Next",
+    install_to: "Install to",
+    what_to_install: "What to install",
+    desktop_shortcut: "Desktop shortcut",
+    startmenu_shortcut: "Start menu shortcut",
+    always_note: "The app, adb and the phone client are always installed.",
+    back: "Back",
+    install: "Install",
+    installing: "Installing...",
+    installed_title: "Gnirehtet installed",
+    installed_summary: "Everything in one folder: the app, adb and the phone client. The phone connects over USB without extra software.",
+    run_app: "Launch Gnirehtet",
+    autostart_note: "Autostart at Windows sign-in is enabled in the app settings.",
+    done: "Done",
+    uninstall_question: "Uninstall Gnirehtet?",
+    uninstall_lead: "The app, shortcuts and the entry in installed programs will be removed.",
+    uninstall_note: "Settings in %APPDATA%\\local.gnirehtet.gui are kept.",
+    uninstall_btn: "Uninstall",
+    uninstalling: "Uninstalling...",
+    uninstalled_title: "Gnirehtet removed",
+    thanks: "Thanks for using it.",
+    close: "Close",
+    registering: "Registering",
+    shortcuts: "Shortcuts",
+    progress_done: "Done",
+    removing_shortcuts: "Removing shortcuts",
+    removing_files: "Removing files",
+    cleaning_registry: "Cleaning the registry",
+};
+
+static RU_T: T = T {
+    setup_title: "Установка Gnirehtet",
+    uninstall_title: "Удаление Gnirehtet",
+    welcome_lead: "Интернет с ПК на телефон по USB.",
+    welcome_body: "Всё уже внутри: adb, клиент для телефона и само приложение. Ничего доустанавливать не нужно.",
+    cancel: "Отмена",
+    next: "Далее",
+    install_to: "Куда установить",
+    what_to_install: "Что установить",
+    desktop_shortcut: "Ярлык на рабочем столе",
+    startmenu_shortcut: "Ярлык в меню Пуск",
+    always_note: "Приложение, adb и клиент для телефона устанавливаются всегда.",
+    back: "Назад",
+    install: "Установить",
+    installing: "Установка...",
+    installed_title: "Gnirehtet установлен",
+    installed_summary: "Всё в одной папке: приложение, adb и клиент для телефона. Телефон подключится по USB без дополнительных программ.",
+    run_app: "Запустить Gnirehtet",
+    autostart_note: "Автозапуск при входе в Windows включается в настройках приложения.",
+    done: "Готово",
+    uninstall_question: "Удалить Gnirehtet?",
+    uninstall_lead: "Будут удалены приложение, ярлыки и запись в списке установленных программ.",
+    uninstall_note: "Настройки в %APPDATA%\\local.gnirehtet.gui останутся на месте.",
+    uninstall_btn: "Удалить",
+    uninstalling: "Удаление...",
+    uninstalled_title: "Gnirehtet удалён",
+    thanks: "Спасибо, что пользовались.",
+    close: "Закрыть",
+    registering: "Регистрация",
+    shortcuts: "Ярлыки",
+    progress_done: "Готово",
+    removing_shortcuts: "Удаление ярлыков",
+    removing_files: "Удаление файлов",
+    cleaning_registry: "Очистка реестра",
+};
