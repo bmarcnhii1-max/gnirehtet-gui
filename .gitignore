@@ -1,0 +1,6 @@
+target/
+.superpowers/
+app-icon.png
+crash.log
+setup/dist/
+setup/target/

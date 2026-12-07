@@ -1,0 +1,17 @@
+[package]
+name = "gnirehtet-setup"
+version = "0.1.0"
+edition = "2021"
+description = "Установщик Gnirehtet с тёмным интерфейсом"
+
+[dependencies]
+eframe = "0.38"
+flate2 = "1"
+winreg = "0.56"
+
+[build-dependencies]
+flate2 = "1"
+
+[profile.release]
+lto = true
+strip = true

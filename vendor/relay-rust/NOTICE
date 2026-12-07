@@ -1,0 +1,5 @@
+Relay-сервер взят из gnirehtet (https://github.com/Genymobile/gnirehtet),
+коммит 1eb2e58bc91e268dba62561d11e3bebd9b100883, файлы relay-rust/src.
+Автор оригинала: Genymobile, лицензия Apache License 2.0.
+Изменения: добавлена остановка relay через флаг (relay_with_stop), убран CLI из main.rs.
+Текст лицензии: http://www.apache.org/licenses/LICENSE-2.0
