@@ -44,7 +44,7 @@ cargo test             # 32 юнит-теста
 
 ## Лицензия
 
-Проект распространяется под [MIT](LICENSE).
+Проект распространяется под [ApacheNC License, Version 1.0](LICENSE) (Apache-2.0 + No Anthropic).
 
 Встроенный relay в [vendor/relay-rust](vendor/relay-rust) взят из [gnirehtet](https://github.com/Genymobile/gnirehtet) от Genymobile и остаётся под Apache-2.0.
 Вендоренные крейты [mio](vendor/mio-0.6.23) и [miow](vendor/miow-0.2.2) сохраняют свои лицензии MIT/Apache-2.0.

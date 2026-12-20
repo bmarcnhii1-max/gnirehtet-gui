@@ -2,7 +2,7 @@
 name = "gnirehtet-gui"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "LicenseRef-ApacheNC-1.0"
 description = "GUI для gnirehtet"
 
 [dependencies]

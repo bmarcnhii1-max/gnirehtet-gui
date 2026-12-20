@@ -46,7 +46,7 @@ Once: connect the phone via USB, enable USB debugging, tap "Allow" on the phone 
 
 ## License
 
-This project is [MIT](LICENSE) licensed.
+This project is licensed under the [ApacheNC License, Version 1.0](LICENSE) (Apache-2.0 + No Anthropic).
 
 The embedded relay in [vendor/relay-rust](vendor/relay-rust) comes from Genymobile's
 [gnirehtet](https://github.com/Genymobile/gnirehtet) and stays under Apache-2.0.
