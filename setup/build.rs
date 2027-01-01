@@ -18,11 +18,18 @@ fn main() {
     let app_exe = manifest.join("../target/release/gnirehtet-gui.exe");
     println!("cargo:rerun-if-changed={}", app_exe.display());
 
-    let kit = env::var("GNIREHTET_KIT_DIR")
-        .map(PathBuf::from)
-        .ok()
-        .filter(|p| p.join("adb.exe").is_file())
-        .unwrap_or_else(|| PathBuf::from(r"D:\gnirehtet-windows-kit\gnirehtet-rust-win64"));
+    let candidates = [
+        env::var("GNIREHTET_KIT_DIR").map(PathBuf::from).ok(),
+        Some(manifest.join("../gnirehtet-rust-win64")),
+        Some(manifest.join("../../gnirehtet-rust-win64")),
+        Some(PathBuf::from(r"D:\gnirehtet-windows-kit\gnirehtet-rust-win64")),
+        Some(PathBuf::from(r"D:\dev\gnirehtet-windows-kit\gnirehtet-rust-win64")),
+    ];
+    let kit = candidates
+        .into_iter()
+        .flatten()
+        .find(|p| p.join("adb.exe").is_file())
+        .expect("gnirehtet kit not found: set GNIREHTET_KIT_DIR to the folder with adb.exe and gnirehtet.apk");
     println!("cargo:rerun-if-env-changed=GNIREHTET_KIT_DIR");
 
     let files: [(&PathBuf, &str, &str); 5] = [
