@@ -18,6 +18,7 @@ pub fn candidates(exe_dir: &Path, explicit: Option<&Path>, env: Option<&Path>) -
     out.push(exe_dir.join("gnirehtet-rust-win64"));
     out.push(exe_dir.join("..").join("gnirehtet-rust-win64"));
     out.push(exe_dir.join("..").join("..").join("gnirehtet-rust-win64"));
+    out.push(exe_dir.join("..").join("..").join("..").join("gnirehtet-rust-win64"));
     out.push(PathBuf::from(r"D:\gnirehtet-windows-kit\gnirehtet-rust-win64"));
     out.push(PathBuf::from(r"C:\gnirehtet-windows-kit\gnirehtet-rust-win64"));
     out
@@ -107,6 +108,7 @@ mod tests {
         assert_eq!(c[0], explicit);
         assert_eq!(c[1], env);
         assert_eq!(c[2], exe_dir.join("gnirehtet-rust-win64"));
+        assert!(c.contains(&exe_dir.join("..").join("..").join("..").join("gnirehtet-rust-win64")));
     }
 
     #[test]
